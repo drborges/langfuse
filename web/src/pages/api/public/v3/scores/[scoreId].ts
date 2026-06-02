@@ -23,6 +23,7 @@ export default withMiddlewares({
       const score = await getScoreV3ForPublicApi({
         projectId: auth.scope.projectId,
         scoreId: query.scoreId,
+        fields: query.fields,
       });
 
       if (!score) {
