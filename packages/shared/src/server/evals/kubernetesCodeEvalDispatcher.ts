@@ -272,6 +272,10 @@ export function buildKubernetesCodeEvalJob(params: {
                   name: "LANGFUSE_CODE_EVAL_INPUT_PATH",
                   value: "/var/run/langfuse-code-eval/dispatch-input.json",
                 },
+                {
+                  name: "LANGFUSE_CODE_EVAL_TIMEOUT_MS",
+                  value: String(params.config.timeoutMs),
+                },
               ],
               resources: params.config.resources,
               securityContext: {
