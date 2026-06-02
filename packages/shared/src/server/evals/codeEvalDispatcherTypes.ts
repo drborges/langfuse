@@ -161,7 +161,10 @@ export class CodeEvalDispatcherError extends Error {
   }
 }
 
-export type CodeEvalDispatcherName = "insecure-local" | "aws-lambda";
+export type CodeEvalDispatcherName =
+  | "insecure-local"
+  | "aws-lambda"
+  | "kubernetes";
 
 export function assertDispatchInputWithinLimits(input: DispatchInput): string {
   const sourceBytes = Buffer.byteLength(input.code.source, "utf8");
