@@ -171,6 +171,32 @@ const EnvSchema = z.object({
     .int()
     .positive()
     .default(2_000),
+  LANGFUSE_CODE_EVAL_KUBERNETES_NAMESPACE: z
+    .string()
+    .default("langfuse-code-evals"),
+  LANGFUSE_CODE_EVAL_KUBERNETES_SERVICE_ACCOUNT: z
+    .string()
+    .default("langfuse-code-eval-runner"),
+  LANGFUSE_CODE_EVAL_KUBERNETES_NODE_IMAGE: z
+    .string()
+    .default("ghcr.io/langfuse/code-eval-runner-node:latest"),
+  LANGFUSE_CODE_EVAL_KUBERNETES_PYTHON_IMAGE: z
+    .string()
+    .default("ghcr.io/langfuse/code-eval-runner-python:latest"),
+  LANGFUSE_CODE_EVAL_KUBERNETES_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(10_000),
+  LANGFUSE_CODE_EVAL_KUBERNETES_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(300),
+  LANGFUSE_CODE_EVAL_KUBERNETES_CPU_REQUEST: z.string().default("50m"),
+  LANGFUSE_CODE_EVAL_KUBERNETES_CPU_LIMIT: z.string().default("500m"),
+  LANGFUSE_CODE_EVAL_KUBERNETES_MEMORY_REQUEST: z.string().default("64Mi"),
+  LANGFUSE_CODE_EVAL_KUBERNETES_MEMORY_LIMIT: z.string().default("256Mi"),
   LANGFUSE_TRACE_UPSERT_QUEUE_SHARD_COUNT: z.coerce
     .number()
     .positive()

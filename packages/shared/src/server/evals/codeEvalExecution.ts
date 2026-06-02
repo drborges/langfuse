@@ -32,6 +32,8 @@ const INTERNAL_CODE_EVAL_ERROR_CODES = new Set<CodeEvalDispatcherErrorCode>([
   CodeEvalDispatcherErrorCodes.LAMBDA_CONCURRENCY_LIMIT,
   CodeEvalDispatcherErrorCodes.LAMBDA_CONFIGURATION_ERROR,
   CodeEvalDispatcherErrorCodes.LAMBDA_INVOCATION_ERROR,
+  CodeEvalDispatcherErrorCodes.KUBERNETES_CONFIGURATION_ERROR,
+  CodeEvalDispatcherErrorCodes.KUBERNETES_INVOCATION_ERROR,
 ]);
 
 const USER_VISIBLE_CODE_EVAL_ERROR_MESSAGE_BY_CODE: Partial<

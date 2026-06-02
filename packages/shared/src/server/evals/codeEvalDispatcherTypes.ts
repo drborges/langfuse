@@ -133,6 +133,8 @@ export const CodeEvalDispatcherErrorCode = z.enum([
   "LAMBDA_CONCURRENCY_LIMIT",
   "LAMBDA_CONFIGURATION_ERROR",
   "LAMBDA_INVOCATION_ERROR",
+  "KUBERNETES_CONFIGURATION_ERROR",
+  "KUBERNETES_INVOCATION_ERROR",
 ]);
 export type CodeEvalDispatcherErrorCode = z.infer<
   typeof CodeEvalDispatcherErrorCode
