@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { Agent, fetch as undiciFetch } from "undici";
-import { env } from "../../env";
-import { logger } from "../logger";
+import type { RequestInit as UndiciRequestInit } from "undici";
 import {
   assertDispatchInputWithinLimits,
   CodeEvalDispatcherError,
@@ -59,26 +58,7 @@ export class KubernetesCodeEvalDispatcher implements CodeEvalDispatcher {
     config?: Partial<KubernetesCodeEvalDispatcherConfig>;
   }) {
     this.api = params?.api ?? new InClusterKubernetesCodeEvalApi();
-    const defaultConfig: KubernetesCodeEvalDispatcherConfig = {
-      namespace: env.LANGFUSE_CODE_EVAL_KUBERNETES_NAMESPACE,
-      serviceAccountName: env.LANGFUSE_CODE_EVAL_KUBERNETES_SERVICE_ACCOUNT,
-      imageByLanguage: {
-        PYTHON: env.LANGFUSE_CODE_EVAL_KUBERNETES_PYTHON_IMAGE,
-        TYPESCRIPT: env.LANGFUSE_CODE_EVAL_KUBERNETES_NODE_IMAGE,
-      },
-      timeoutMs: env.LANGFUSE_CODE_EVAL_KUBERNETES_TIMEOUT_MS,
-      ttlSecondsAfterFinished: env.LANGFUSE_CODE_EVAL_KUBERNETES_TTL_SECONDS,
-      resources: {
-        requests: {
-          cpu: env.LANGFUSE_CODE_EVAL_KUBERNETES_CPU_REQUEST,
-          memory: env.LANGFUSE_CODE_EVAL_KUBERNETES_MEMORY_REQUEST,
-        },
-        limits: {
-          cpu: env.LANGFUSE_CODE_EVAL_KUBERNETES_CPU_LIMIT,
-          memory: env.LANGFUSE_CODE_EVAL_KUBERNETES_MEMORY_LIMIT,
-        },
-      },
-    };
+    const defaultConfig = getDefaultKubernetesCodeEvalDispatcherConfig();
 
     this.config = {
       ...defaultConfig,
@@ -133,10 +113,10 @@ export class KubernetesCodeEvalDispatcher implements CodeEvalDispatcher {
         throw error;
       }
 
-      logger.warn("Code eval Kubernetes dispatcher failed", {
+      logKubernetesDispatcherWarning("Code eval Kubernetes dispatcher failed", {
         jobName: names.jobName,
         error: error instanceof Error ? error.message : String(error),
-      });
+      }).catch(() => undefined);
       throw new CodeEvalDispatcherError(
         `Failed to dispatch code eval Kubernetes Job ${names.jobName}: ${
           error instanceof Error ? error.message : String(error)
@@ -156,7 +136,10 @@ export class KubernetesCodeEvalDispatcher implements CodeEvalDispatcher {
     const deadline = Date.now() + this.config.timeoutMs;
 
     while (Date.now() < deadline) {
-      const pods = await this.api.listPodsForJob(this.config.namespace, jobName);
+      const pods = await this.api.listPodsForJob(
+        this.config.namespace,
+        jobName,
+      );
       const failedPod = pods.find((pod) => pod.phase === "Failed");
       if (failedPod) {
         const logs = await this.api.readPodLog(this.config.namespace, jobName);
@@ -183,12 +166,54 @@ export class KubernetesCodeEvalDispatcher implements CodeEvalDispatcher {
     try {
       await this.api.deleteSecret(this.config.namespace, secretName);
     } catch (error) {
-      logger.warn("Failed to clean up code eval Kubernetes payload Secret", {
-        secretName,
-        error: error instanceof Error ? error.message : String(error),
-      });
+      logKubernetesDispatcherWarning(
+        "Failed to clean up code eval Kubernetes payload Secret",
+        {
+          secretName,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      ).catch(() => undefined);
     }
   }
+}
+
+export function getDefaultKubernetesCodeEvalDispatcherConfig(): KubernetesCodeEvalDispatcherConfig {
+  return {
+    namespace:
+      process.env.LANGFUSE_CODE_EVAL_KUBERNETES_NAMESPACE ??
+      "langfuse-code-evals",
+    serviceAccountName:
+      process.env.LANGFUSE_CODE_EVAL_KUBERNETES_SERVICE_ACCOUNT ??
+      "langfuse-code-eval-runner",
+    imageByLanguage: {
+      PYTHON:
+        process.env.LANGFUSE_CODE_EVAL_KUBERNETES_PYTHON_IMAGE ??
+        "ghcr.io/langfuse/code-eval-runner-python:latest",
+      TYPESCRIPT:
+        process.env.LANGFUSE_CODE_EVAL_KUBERNETES_NODE_IMAGE ??
+        "ghcr.io/langfuse/code-eval-runner-node:latest",
+    },
+    timeoutMs: parsePositiveInteger(
+      process.env.LANGFUSE_CODE_EVAL_KUBERNETES_TIMEOUT_MS,
+      10_000,
+    ),
+    ttlSecondsAfterFinished: parsePositiveInteger(
+      process.env.LANGFUSE_CODE_EVAL_KUBERNETES_TTL_SECONDS,
+      300,
+    ),
+    resources: {
+      requests: {
+        cpu: process.env.LANGFUSE_CODE_EVAL_KUBERNETES_CPU_REQUEST ?? "50m",
+        memory:
+          process.env.LANGFUSE_CODE_EVAL_KUBERNETES_MEMORY_REQUEST ?? "64Mi",
+      },
+      limits: {
+        cpu: process.env.LANGFUSE_CODE_EVAL_KUBERNETES_CPU_LIMIT ?? "500m",
+        memory:
+          process.env.LANGFUSE_CODE_EVAL_KUBERNETES_MEMORY_LIMIT ?? "256Mi",
+      },
+    },
+  };
 }
 
 export function buildKubernetesCodeEvalNames(input: DispatchInput): {
@@ -304,7 +329,9 @@ export function buildKubernetesCodeEvalJob(params: {
   };
 }
 
-function buildKubernetesCodeEvalLabels(jobName: string): Record<string, string> {
+function buildKubernetesCodeEvalLabels(
+  jobName: string,
+): Record<string, string> {
   return {
     "app.kubernetes.io/name": "langfuse-code-eval",
     "app.kubernetes.io/component": "code-eval-runner",
@@ -378,9 +405,9 @@ function parseJsonMaybe(value: string): unknown {
   }
 }
 
-function parseRunnerError(value: unknown):
-  | { code: CodeEvalDispatcherErrorCode; message: string }
-  | undefined {
+function parseRunnerError(
+  value: unknown,
+): { code: CodeEvalDispatcherErrorCode; message: string } | undefined {
   if (!isRecord(value)) return undefined;
   const candidate = isRecord(value.error) ? value.error : value;
   if (
@@ -409,8 +436,28 @@ function truncateKubernetesName(value: string): string {
   return value.slice(0, 63).replace(/-+$/g, "");
 }
 
+function parsePositiveInteger(
+  value: string | undefined,
+  defaultValue: number,
+): number {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : defaultValue;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
+}
+
+async function logKubernetesDispatcherWarning(
+  message: string,
+  metadata: Record<string, unknown>,
+): Promise<void> {
+  try {
+    const { logger } = await import("../logger.js");
+    logger.warn(message, metadata);
+  } catch {
+    console.warn(message, metadata);
+  }
 }
 
 class InClusterKubernetesCodeEvalApi implements KubernetesCodeEvalApi {
@@ -422,10 +469,9 @@ class InClusterKubernetesCodeEvalApi implements KubernetesCodeEvalApi {
     const host = process.env.KUBERNETES_SERVICE_HOST;
     const port = process.env.KUBERNETES_SERVICE_PORT ?? "443";
     if (!host) {
-      throw new CodeEvalDispatcherError(
-        "KUBERNETES_SERVICE_HOST is not set",
-        { code: CodeEvalDispatcherErrorCodes.KUBERNETES_CONFIGURATION_ERROR },
-      );
+      throw new CodeEvalDispatcherError("KUBERNETES_SERVICE_HOST is not set", {
+        code: CodeEvalDispatcherErrorCodes.KUBERNETES_CONFIGURATION_ERROR,
+      });
     }
 
     this.baseUrl = `https://${host}:${port}`;
@@ -443,7 +489,10 @@ class InClusterKubernetesCodeEvalApi implements KubernetesCodeEvalApi {
     });
   }
 
-  async createSecret(namespace: string, secret: KubernetesObject): Promise<void> {
+  async createSecret(
+    namespace: string,
+    secret: KubernetesObject,
+  ): Promise<void> {
     await this.request(`/api/v1/namespaces/${namespace}/secrets`, {
       method: "POST",
       body: JSON.stringify(secret),
@@ -497,19 +546,21 @@ class InClusterKubernetesCodeEvalApi implements KubernetesCodeEvalApi {
   }
 
   async deleteSecret(namespace: string, secretName: string): Promise<void> {
-    await this.request(`/api/v1/namespaces/${namespace}/secrets/${secretName}`, {
-      method: "DELETE",
-    });
+    await this.request(
+      `/api/v1/namespaces/${namespace}/secrets/${secretName}`,
+      {
+        method: "DELETE",
+      },
+    );
   }
 
-  private async request(path: string, init?: RequestInit) {
+  private async request(path: string, init?: UndiciRequestInit) {
     const response = await undiciFetch(`${this.baseUrl}${path}`, {
       ...init,
       dispatcher: this.dispatcher,
       headers: {
         Authorization: `Bearer ${this.token}`,
         "Content-Type": "application/json",
-        ...init?.headers,
       },
     });
 

@@ -29,9 +29,7 @@ const config = {
   },
 } satisfies KubernetesCodeEvalDispatcherConfig;
 
-function makeInput(
-  overrides: Partial<DispatchInput> = {},
-): DispatchInput {
+function makeInput(overrides: Partial<DispatchInput> = {}): DispatchInput {
   return {
     scope: {
       organizationId: "org-id",
@@ -156,7 +154,7 @@ describe("buildKubernetesCodeEvalSecret", () => {
     const secret = buildKubernetesCodeEvalSecret({
       name: "payload-secret",
       jobName: "job-name",
-      payload: "{\"ok\":true}",
+      payload: '{"ok":true}',
     }) as any;
 
     expect(secret.metadata.name).toBe("payload-secret");
@@ -164,7 +162,7 @@ describe("buildKubernetesCodeEvalSecret", () => {
       Buffer.from(secret.data["dispatch-input.json"], "base64").toString(
         "utf8",
       ),
-    ).toBe("{\"ok\":true}");
+    ).toBe('{"ok":true}');
   });
 });
 
