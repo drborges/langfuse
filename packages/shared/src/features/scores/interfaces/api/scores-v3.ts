@@ -44,10 +44,7 @@ const csvStringParam = z
   .transform((val) => val.split(",").map((v) => v.trim()))
   .optional();
 
-// GET /v3/scores — limit + optional cursor + optional fields + all filter params (Phase 4)
-// superRefine validation rules live in the handler's extended query schema so that
-// .extend({ cursor: EncodedScoresCursorV3 }) can be called without hitting the
-// ZodEffects limitation.
+// GET /v3/scores — all filter params optional; superRefine validation lives in the handler.
 export const GetScoresV3 = z.object({
   limit: z.coerce.number().int().positive().max(100).default(50),
   cursor: z.string().optional(),
