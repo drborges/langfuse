@@ -1,11 +1,13 @@
 import { env } from "../../env";
 import { logger } from "../logger";
 import { AwsLambdaCodeEvalDispatcher } from "./awsLambdaCodeEvalDispatcher";
+import { KubernetesCodeEvalDispatcher } from "./kubernetesCodeEvalDispatcher";
 import { LocalCodeEvalDispatcher } from "./localCodeEvalDispatcher";
 import type { CodeEvalDispatcher } from "./codeEvalDispatcherTypes";
 
 export * from "./awsLambdaCodeEvalDispatcher";
 export * from "./codeEvalDispatcherTypes";
+export * from "./kubernetesCodeEvalDispatcher";
 export * from "./localCodeEvalDispatcher";
 
 let hasLoggedInsecureLocalWarning = false;
@@ -37,6 +39,10 @@ export function resolveConfiguredCodeEvalDispatcher(): CodeEvalDispatcher | null
         TYPESCRIPT: env.LANGFUSE_CODE_EVAL_AWS_LAMBDA_NODE_FUNCTION_NAME,
       },
     });
+  }
+
+  if (dispatcherName === "kubernetes") {
+    return new KubernetesCodeEvalDispatcher();
   }
 
   return null;

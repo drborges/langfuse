@@ -1,13 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const originalEnv = { ...process.env };
+const requiredEnv = {
+  CLICKHOUSE_PASSWORD: "test-password",
+  CLICKHOUSE_URL: "http://localhost:8123",
+  CLICKHOUSE_USER: "default",
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: "langfuse-test",
+};
 
 async function getCapabilitiesForEnv(
   overrides: Record<string, string | undefined>,
 ) {
   vi.resetModules();
 
-  process.env = { ...originalEnv };
+  process.env = { ...originalEnv, ...requiredEnv };
   delete process.env.NEXT_PUBLIC_LANGFUSE_CLOUD_REGION;
   delete process.env.LANGFUSE_CODE_EVAL_DISPATCHER;
 
@@ -27,7 +33,7 @@ async function getCapabilitiesForEnv(
 
 afterEach(() => {
   vi.resetModules();
-  process.env = { ...originalEnv };
+  process.env = { ...originalEnv, ...requiredEnv };
 });
 
 describe("getCodeEvalCapabilities", () => {
@@ -62,6 +68,15 @@ describe("getCodeEvalCapabilities", () => {
   it("enables TypeScript and Python for self-hosted aws-lambda dispatching", async () => {
     await expect(
       getCapabilitiesForEnv({ LANGFUSE_CODE_EVAL_DISPATCHER: "aws-lambda" }),
+    ).resolves.toEqual({
+      enabled: true,
+      supportedSourceCodeLanguages: ["TYPESCRIPT", "PYTHON"],
+    });
+  });
+
+  it("enables TypeScript and Python for self-hosted kubernetes dispatching", async () => {
+    await expect(
+      getCapabilitiesForEnv({ LANGFUSE_CODE_EVAL_DISPATCHER: "kubernetes" }),
     ).resolves.toEqual({
       enabled: true,
       supportedSourceCodeLanguages: ["TYPESCRIPT", "PYTHON"],
